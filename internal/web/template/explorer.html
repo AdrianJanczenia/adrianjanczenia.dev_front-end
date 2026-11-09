@@ -40,7 +40,7 @@
                     </span>
                 </span>
                 <span class="explorer-map-status" data-map-status>
-                    9 / 9 {{index .Content.Pages.HowItWorks.UICopy "components"}}
+                    11 / 11 {{index .Content.Pages.HowItWorks.UICopy "components"}}
                 </span>
             </div>
         </div>
@@ -99,6 +99,10 @@
                 <strong>{{index .Content.Pages.HowItWorks.UICopy "nodeGatewayTitle"}}</strong>
                 <small>{{index .Content.Pages.HowItWorks.UICopy "nodeGatewayDetail"}}</small>
             </button>
+            <button type="button" class="explorer-node" data-id="admin" aria-pressed="false">
+                <strong>{{index .Content.Pages.HowItWorks.UICopy "nodeAdminTitle"}}</strong>
+                <small>{{index .Content.Pages.HowItWorks.UICopy "nodeAdminDetail"}}</small>
+            </button>
             <button type="button" class="explorer-node" data-id="rabbit" aria-pressed="false">
                 <strong>{{index .Content.Pages.HowItWorks.UICopy "nodeRabbitTitle"}}</strong>
                 <small>{{index .Content.Pages.HowItWorks.UICopy "nodeRabbitDetail"}}</small>
@@ -118,6 +122,10 @@
             <button type="button" class="explorer-node" data-id="redis" aria-pressed="false">
                 <strong>{{index .Content.Pages.HowItWorks.UICopy "nodeRedisTitle"}}</strong>
                 <small>{{index .Content.Pages.HowItWorks.UICopy "nodeRedisDetail"}}</small>
+            </button>
+            <button type="button" class="explorer-node" data-id="postgres" aria-pressed="false">
+                <strong>{{index .Content.Pages.HowItWorks.UICopy "nodePostgresTitle"}}</strong>
+                <small>{{index .Content.Pages.HowItWorks.UICopy "nodePostgresDetail"}}</small>
             </button>
             <span class="explorer-packet" hidden></span>
         </div>

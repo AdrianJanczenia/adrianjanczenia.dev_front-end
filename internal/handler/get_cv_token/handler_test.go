@@ -11,11 +11,11 @@ import (
 )
 
 type mockGetCVTokenProcess struct {
-	processFunc func(ctx context.Context, password, lang, captchaID string) (string, error)
+	processFunc func(ctx context.Context, code, lang, captchaID string) (string, error)
 }
 
-func (m *mockGetCVTokenProcess) Process(ctx context.Context, password, lang, captchaID string) (string, error) {
-	return m.processFunc(ctx, password, lang, captchaID)
+func (m *mockGetCVTokenProcess) Process(ctx context.Context, code, lang, captchaID string) (string, error) {
+	return m.processFunc(ctx, code, lang, captchaID)
 }
 
 func TestHandler_GetCVToken(t *testing.T) {
@@ -30,7 +30,7 @@ func TestHandler_GetCVToken(t *testing.T) {
 		{
 			name:   "success",
 			method: http.MethodPost,
-			body:   input{Password: "123", Lang: "pl", CaptchaID: "123"},
+			body:   input{Code: "123", Lang: "pl", CaptchaID: "123"},
 			processFunc: func(ctx context.Context, p, l, c string) (string, error) {
 				return "tok123", nil
 			},
@@ -53,7 +53,7 @@ func TestHandler_GetCVToken(t *testing.T) {
 		{
 			name:   "process error",
 			method: http.MethodPost,
-			body:   input{Password: "wrong", Lang: "en", CaptchaID: "123"},
+			body:   input{Code: "wrong", Lang: "en", CaptchaID: "123"},
 			processFunc: func(ctx context.Context, p, l, c string) (string, error) {
 				return "", errors.New("fail")
 			},

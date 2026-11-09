@@ -97,6 +97,7 @@ func versionedStaticAssets(templateMap map[string][]string) (map[string]string, 
 
 			for _, path := range []string{
 				"/static/css/portfolio.css",
+				"/static/css/explorer.css",
 				"/static/img/technology-icons.svg",
 				"/static/js/site.js",
 				"/static/js/cv.js",

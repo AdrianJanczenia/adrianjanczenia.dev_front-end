@@ -228,7 +228,7 @@
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
-                    password: accessCodeInput.value,
+                    code: accessCodeInput.value,
                     lang: language,
                     captchaId: verification.captchaId,
                     fullName: honeypotInput.value

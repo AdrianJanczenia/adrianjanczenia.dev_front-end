@@ -68,7 +68,7 @@ func TestTemplateRenderer_RenderError(t *testing.T) {
 
 	t.Run("renders error with fallback translation", func(t *testing.T) {
 		w := httptest.NewRecorder()
-		r.RenderError(w, "error", errors.ErrInvalidPassword, "pl", nil)
+		r.RenderError(w, "error", errors.ErrInvalidCode, "pl", nil)
 		if w.Code != http.StatusUnauthorized {
 			t.Errorf("expected 401, got %d", w.Code)
 		}

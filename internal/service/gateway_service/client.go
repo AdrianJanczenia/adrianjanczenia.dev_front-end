@@ -69,9 +69,9 @@ func (c *Client) GetPageContent(ctx context.Context, lang string) (*PageContent,
 	return &pageContent, nil
 }
 
-func (c *Client) RequestCVToken(ctx context.Context, password, lang, captchaID string) (string, error) {
+func (c *Client) RequestCVToken(ctx context.Context, code, lang, captchaID string) (string, error) {
 	reqBody, err := json.Marshal(map[string]string{
-		"password":  password,
+		"code":      code,
 		"lang":      lang,
 		"captchaId": captchaID,
 	})

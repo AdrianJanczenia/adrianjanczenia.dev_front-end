@@ -84,13 +84,13 @@ func TestClient_RequestCVToken(t *testing.T) {
 			wantErr:   nil,
 		},
 		{
-			name: "invalid password",
+			name: "invalid code",
 			serverResponse: func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusUnauthorized)
 				w.Write([]byte(`{"error":"error_cv_auth"}`))
 			},
 			wantToken: "",
-			wantErr:   errors.ErrInvalidPassword,
+			wantErr:   errors.ErrInvalidCode,
 		},
 		{
 			name: "missing token",
