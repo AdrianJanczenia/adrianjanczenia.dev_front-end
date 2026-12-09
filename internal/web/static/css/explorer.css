@@ -205,9 +205,9 @@
     position: relative;
     display: grid;
     grid-template-columns:repeat(6, minmax(0, 1fr));
-    grid-template-rows:repeat(3, 86px);
-    gap: 44px 17px;
-    padding: 24px 19px;
+    grid-template-rows:repeat(4, 86px);
+    gap: 48px 17px;
+    padding: 30px 36px;
     background-color: var(--panel);
     background-image: radial-gradient(#43536a 1px, transparent 1px);
     background-size: 20px 20px;
@@ -300,47 +300,61 @@
 
 #request-explorer .explorer-node[data-id=browser] {
     grid-column: 1;
-    grid-row: 2
+    grid-row: 1
 }
 
 #request-explorer .explorer-node[data-id=caddy] {
     grid-column: 2;
-    grid-row: 2
+    grid-row: 1
 }
 
 #request-explorer .explorer-node[data-id=front] {
     grid-column: 3;
-    grid-row: 2
+    grid-row: 1
 }
 
 #request-explorer .explorer-node[data-id=gateway] {
     grid-column: 4;
+    grid-row: 1
+}
+
+#request-explorer .explorer-node[data-id=admin] {
+    grid-column: 2;
     grid-row: 2
 }
 
 #request-explorer .explorer-node[data-id=rabbit] {
-    grid-column: 4;
+    grid-column: 5;
     grid-row: 1
 }
 
 #request-explorer .explorer-node[data-id=content] {
-    grid-column: 5;
+    grid-column: 6;
     grid-row: 1
 }
 
 #request-explorer .explorer-node[data-id=cache] {
     grid-column: 6;
-    grid-row: 1
+    grid-row: 2
 }
 
 #request-explorer .explorer-node[data-id=captcha] {
-    grid-column: 5;
+    grid-column: 4;
     grid-row: 3
 }
 
 #request-explorer .explorer-node[data-id=redis] {
+    grid-column: 4;
+    grid-row: 4
+}
+
+#request-explorer .explorer-node[data-id=postgres] {
     grid-column: 6;
-    grid-row: 3
+    grid-row: 4
+}
+
+#request-explorer .explorer-node-links {
+    display: none
 }
 
 #request-explorer .explorer-packet {
@@ -635,7 +649,7 @@
 
     #request-explorer .explorer-map {
         grid-template-columns:repeat(3, minmax(0, 1fr));
-        grid-template-rows:repeat(3, 82px);
+        grid-template-rows:repeat(4, 82px);
         gap: 35px 11px;
         padding: 16px 12px
     }
@@ -676,17 +690,27 @@
     }
 
     #request-explorer .explorer-node[data-id=cache] {
-        grid-column: 1;
+        grid-column: 3;
         grid-row: 3
     }
 
     #request-explorer .explorer-node[data-id=captcha] {
         grid-column: 2;
-        grid-row: 3
+        grid-row: 4
     }
 
     #request-explorer .explorer-node[data-id=redis] {
         grid-column: 3;
+        grid-row: 4
+    }
+
+    #request-explorer .explorer-node[data-id=admin] {
+        grid-column: 1;
+        grid-row: 3
+    }
+
+    #request-explorer .explorer-node[data-id=postgres] {
+        grid-column: 2;
         grid-row: 3
     }
 
@@ -819,6 +843,74 @@
 
     #request-explorer .explorer-node {
         transition: none
+    }
+}
+
+@media (max-width: 980px) {
+    #request-explorer .explorer-map:not(.is-focused) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: none;
+        grid-auto-rows: auto;
+        gap: 12px;
+        padding: 15px
+    }
+
+    #request-explorer .explorer-map:not(.is-focused) svg {
+        display: none
+    }
+
+    #request-explorer .explorer-map:not(.is-focused) .explorer-node {
+        grid-column: auto;
+        grid-row: auto;
+        min-height: 106px;
+        padding: 13px 14px
+    }
+
+    #request-explorer .explorer-map:not(.is-focused) .explorer-node[data-id=rabbit] {
+        order: 5
+    }
+
+    #request-explorer .explorer-map:not(.is-focused) .explorer-node[data-id=content] {
+        order: 6
+    }
+
+    #request-explorer .explorer-map:not(.is-focused) .explorer-node[data-id=cache] {
+        order: 7
+    }
+
+    #request-explorer .explorer-map:not(.is-focused) .explorer-node[data-id=admin] {
+        order: 8
+    }
+
+    #request-explorer .explorer-map:not(.is-focused) .explorer-node[data-id=captcha] {
+        order: 9
+    }
+
+    #request-explorer .explorer-map:not(.is-focused) .explorer-node[data-id=redis] {
+        order: 10
+    }
+
+    #request-explorer .explorer-map:not(.is-focused) .explorer-node[data-id=postgres] {
+        order: 11
+    }
+
+    #request-explorer .explorer-map:not(.is-focused) .explorer-node-links {
+        display: block;
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.4;
+        overflow-wrap: anywhere
+    }
+}
+
+@media (max-width: 600px) {
+    #request-explorer .explorer-map:not(.is-focused) {
+        grid-template-columns: 1fr
+    }
+
+    #request-explorer .explorer-map:not(.is-focused) .explorer-node {
+        min-height: 0
     }
 }
 

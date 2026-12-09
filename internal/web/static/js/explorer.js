@@ -255,19 +255,20 @@
             label: 'POST /api/cv-token',
             title: scenarioText('cvtoken.single_use_cv_token'),
             description: scenarioText('cvtoken.cv_token_request_overview'),
-            nodes: ['browser', 'caddy', 'front', 'gateway', 'rabbit', 'content', 'redis'],
+            nodes: ['browser', 'caddy', 'front', 'gateway', 'rabbit', 'content', 'redis', 'postgres'],
             variants: [
                 scenarioText('cvtoken.valid_input'),
                 scenarioText('cvtoken.wrong_access_code'),
                 scenarioText('cvtoken.wrong_captcha'),
-                scenarioText('cvtoken.expired_captcha')
+                scenarioText('cvtoken.expired_captcha'),
+                scenarioText('cvtoken.code_limit_reached')
             ],
             build(variantIndex) {
                 const steps = [{
                     label: scenarioText('cvtoken.request_a_token'),
                     path: ['browser', 'caddy', 'front', 'gateway'],
                     kind: 'request',
-                    request: 'POST /api/cv-token {password:"••••", lang:"pl", captchaId:"demo-id"}',
+                    request: 'POST /api/cv-token {code:"••••", lang:"pl", captchaId:"demo-id"}',
                     response: '—',
                     state: common.noChange,
                     decision: scenarioText('cvtoken.gateway_sends_token_rpc'),
@@ -286,25 +287,41 @@
                     path: ['content', 'redis', 'content'],
                     kind: 'request',
                     request: 'Lua IssueToken(captcha:demo-id, cv:token:tok_demo)',
-                    response: variantIndex === 0
+                    response: variantIndex === 0 || variantIndex === 4
                         ? 'token=tok_demo'
                         : variantIndex === 3 ? 'captcha expired' : 'validation failed',
-                    state: variantIndex === 0
+                    state: variantIndex === 0 || variantIndex === 4
                         ? scenarioText('cvtoken.issued_token_redis_state')
                         : scenarioText('cvtoken.no_new_cv_token'),
-                    decision: variantIndex === 0
+                    decision: variantIndex === 0 || variantIndex === 4
                         ? scenarioText('cvtoken.captcha_and_code_are_valid')
                         : scenarioText('cvtoken.validation_denies_the_token'),
-                    description: variantIndex === 0
+                    description: variantIndex === 0 || variantIndex === 4
                         ? scenarioText('cvtoken.a_short_lived_token_is_ready')
                         : scenarioText('cvtoken.invalid_input_does_not_issue_a_token')
                 }];
+                if (variantIndex === 0 || variantIndex === 4) steps.push({
+                    label: scenarioText('cvtoken.reserve_download'),
+                    path: ['content', 'postgres', 'content'],
+                    kind: 'request',
+                    request: 'PostgreSQL: reserve(code_id, captcha_id, token_digest)',
+                    response: variantIndex === 4 ? 'code limit reached' : 'pending grant · 60 s',
+                    state: variantIndex === 4
+                        ? scenarioText('cvtoken.no_reservation')
+                        : scenarioText('cvtoken.reservation_state'),
+                    decision: scenarioText('cvtoken.limit_and_expiry_checked'),
+                    description: variantIndex === 4
+                        ? scenarioText('cvtoken.limit_rejected')
+                        : scenarioText('cvtoken.reservation_committed')
+                });
                 const status = variantIndex === 0
                     ? '200 {token:"tok_demo"}'
                     : variantIndex === 1
                     ? '401 Unauthorized'
                     : variantIndex === 3
                     ? '410 Gone'
+                    : variantIndex === 4
+                    ? '410 {error:"error_cv_code_limit"}'
                     : '403 Forbidden';
                 return [...steps, {
                     label: scenarioText('cvtoken.receive_result'),
@@ -324,7 +341,7 @@
             label: 'GET /api/download/cv',
             title: scenarioText('download.cv_file_download'),
             description: scenarioText('download.download_order_overview'),
-            nodes: ['browser', 'caddy', 'front', 'gateway', 'content', 'redis'],
+            nodes: ['browser', 'caddy', 'front', 'gateway', 'content', 'postgres'],
             variants: [
                 scenarioText('download.download_and_retry'),
                 scenarioText('download.token_language_mismatch'),
@@ -362,29 +379,29 @@
                     kind: 'response',
                     request: '—',
                     response: '500 Internal Server Error',
-                    state: scenarioText('download.cv_token_tok_demo_retained'),
+                    state: scenarioText('download.grant_remains_pending'),
                     decision: scenarioText('download.no_token_consumption_was_attempted'),
                     description: scenarioText('download.the_error_returns_to_the_browser')
                 }];
                 steps.push({
-                    label: scenarioText('download.check_token_in_redis'),
-                    path: ['content', 'redis', 'content'],
+                    label: scenarioText('download.redeem_grant_in_postgres'),
+                    path: ['content', 'postgres', 'content'],
                     kind: 'request',
-                    request: 'Lua: validate token + language; delete on success',
+                    request: 'PostgreSQL: redeem(token_digest, lang)',
                     response: variantIndex === 0
-                        ? 'valid → DEL'
+                        ? 'pending → redeemed'
                         : variantIndex === 1 ? 'language mismatch' : 'missing / expired',
                     state: variantIndex === 0
-                        ? scenarioText('download.cv_token_tok_demo_atomically_deleted')
+                        ? scenarioText('download.grant_redeemed_and_counted')
                         : variantIndex === 1
-                        ? scenarioText('download.cv_token_tok_demo_retained')
-                        : scenarioText('download.key_missing'),
+                        ? scenarioText('download.grant_remains_pending')
+                        : scenarioText('download.grant_missing_or_expired'),
                     decision: variantIndex === 0
                         ? scenarioText('download.language_matches_token_is_consumed')
                         : variantIndex === 1
                         ? scenarioText('download.language_mismatch_token_remains')
                         : scenarioText('download.the_token_expired_before_download'),
-                    description: scenarioText('download.atomic_token_validation')
+                    description: scenarioText('download.atomic_grant_redemption')
                 });
                 steps.push({
                     label: scenarioText('download.receive_response'),
@@ -422,14 +439,14 @@
                         description: scenarioText('download.retry_checks_pdf_before_token')
                     });
                     steps.push({
-                        label: scenarioText('download.check_consumed_token'),
-                        path: ['content', 'redis', 'content'],
+                        label: scenarioText('download.check_redeemed_grant'),
+                        path: ['content', 'postgres', 'content'],
                         kind: 'request',
-                        request: 'GET cv:token:tok_demo',
-                        response: 'missing',
-                        state: scenarioText('download.cv_token_tok_demo_absent'),
+                        request: 'PostgreSQL: redeem(token_digest, lang)',
+                        response: 'state=redeemed',
+                        state: scenarioText('download.grant_already_redeemed'),
                         decision: scenarioText('download.the_token_was_already_consumed'),
-                        description: scenarioText('download.consumed_token_missing_in_redis')
+                        description: scenarioText('download.redeemed_grant_rejects_retry')
                     });
                     steps.push({
                         label: scenarioText('download.receive_410_gone'),
@@ -443,6 +460,204 @@
                     });
                 }
                 return steps;
+            }
+        },
+        adminlogin: {
+            label: 'POST /admin/api/login',
+            title: scenarioText('adminlogin.title'),
+            description: scenarioText('adminlogin.overview'),
+            nodes: ['browser', 'caddy', 'admin', 'redis', 'postgres'],
+            variants: [
+                scenarioText('adminlogin.valid_credentials'),
+                scenarioText('adminlogin.invalid_credentials'),
+                scenarioText('adminlogin.too_many_attempts')
+            ],
+            build(variantIndex) {
+                const steps = [{
+                    label: scenarioText('adminlogin.submit_credentials'),
+                    path: ['browser', 'caddy', 'admin'],
+                    kind: 'request',
+                    request: 'POST /admin/api/login {username:"demo",password:"••••",totp:"••••••"}',
+                    response: '—',
+                    state: common.noChange,
+                    decision: scenarioText('adminlogin.check_request_origin'),
+                    description: scenarioText('adminlogin.login_request_reaches_admin')
+                }, {
+                    label: scenarioText('adminlogin.check_attempt_limit'),
+                    path: ['admin', 'redis', 'admin'],
+                    kind: 'request',
+                    request: 'Redis: login-ip + login-username counters',
+                    response: variantIndex === 2 ? 'limit reached' : 'allowed',
+                    state: scenarioText('adminlogin.rate_limit_state'),
+                    decision: scenarioText('adminlogin.rate_limit_decision'),
+                    description: scenarioText('adminlogin.rate_limit_description')
+                }];
+                if (variantIndex === 2) return [...steps, {
+                    label: scenarioText('adminlogin.return_rate_limit'),
+                    path: ['admin', 'caddy', 'browser'],
+                    kind: 'response',
+                    request: '—',
+                    response: '429 {error:{code:"rate_limited"}}',
+                    state: scenarioText('adminlogin.no_session'),
+                    decision: scenarioText('adminlogin.reject_rate_limited'),
+                    description: scenarioText('adminlogin.rate_limit_response')
+                }];
+                steps.push({
+                    label: scenarioText('adminlogin.load_account'),
+                    path: ['admin', 'postgres', 'admin'],
+                    kind: 'request',
+                    request: 'PostgreSQL: find user by username',
+                    response: 'account + password hash + TOTP secret',
+                    state: common.noChange,
+                    decision: scenarioText('adminlogin.database_only_reads_account'),
+                    description: scenarioText('adminlogin.account_loaded_for_authentication')
+                }, {
+                    label: scenarioText('adminlogin.verify_credentials'),
+                    path: [],
+                    kind: 'local',
+                    request: 'Argon2id + current TOTP period',
+                    response: variantIndex === 1 ? 'invalid' : 'valid',
+                    state: common.noChange,
+                    decision: scenarioText('adminlogin.verify_in_admin'),
+                    description: scenarioText('adminlogin.check_password_and_totp')
+                });
+                if (variantIndex === 1) return [...steps, {
+                    label: scenarioText('adminlogin.record_failure'),
+                    path: ['admin', 'postgres', 'admin'],
+                    kind: 'request',
+                    request: 'PostgreSQL: auth event login_failed',
+                    response: 'recorded',
+                    state: scenarioText('adminlogin.failure_event_state'),
+                    decision: scenarioText('adminlogin.no_session_created'),
+                    description: scenarioText('adminlogin.failure_event_description')
+                }, {
+                    label: scenarioText('adminlogin.return_unauthorized'),
+                    path: ['admin', 'caddy', 'browser'],
+                    kind: 'response',
+                    request: '—',
+                    response: '401 {error:{code:"invalid_credentials"}}',
+                    state: scenarioText('adminlogin.no_session'),
+                    decision: scenarioText('adminlogin.generic_login_error'),
+                    description: scenarioText('adminlogin.unauthorized_response')
+                }];
+                return [...steps, {
+                    label: scenarioText('adminlogin.record_success'),
+                    path: ['admin', 'postgres', 'admin'],
+                    kind: 'request',
+                    request: 'PostgreSQL: update last_login_at + auth event',
+                    response: 'committed',
+                    state: scenarioText('adminlogin.success_event_state'),
+                    decision: scenarioText('adminlogin.mark_login_success'),
+                    description: scenarioText('adminlogin.success_recorded')
+                }, {
+                    label: scenarioText('adminlogin.create_session'),
+                    path: ['admin', 'redis', 'admin'],
+                    kind: 'request',
+                    request: 'Redis DB 1: session + CSRF token',
+                    response: 'session stored',
+                    state: scenarioText('adminlogin.session_state'),
+                    decision: scenarioText('adminlogin.session_expiry'),
+                    description: scenarioText('adminlogin.session_description')
+                }, {
+                    label: scenarioText('adminlogin.return_dashboard'),
+                    path: ['admin', 'caddy', 'browser'],
+                    kind: 'response',
+                    request: '—',
+                    response: '200 JSON + Set-Cookie: admin_session',
+                    state: scenarioText('adminlogin.cookie_state'),
+                    decision: scenarioText('adminlogin.redirect_to_dashboard'),
+                    description: scenarioText('adminlogin.login_response')
+                }];
+            }
+        },
+        admincodes: {
+            label: '/admin/cv-codes',
+            title: scenarioText('admincodes.title'),
+            description: scenarioText('admincodes.overview'),
+            nodes: ['browser', 'caddy', 'admin', 'redis', 'postgres', 'content'],
+            variants: [
+                scenarioText('admincodes.create_code'),
+                scenarioText('admincodes.deactivate_code'),
+                scenarioText('admincodes.view_history')
+            ],
+            build(variantIndex) {
+                const requests = [
+                    'POST /admin/api/cv-codes {code:"DEMO-CODE",note:"demo",maxDownloads:"2"}',
+                    'POST /admin/api/cv-codes/{id}/deactivate {}',
+                    'GET /admin/api/cv-codes/{id}/events'
+                ];
+                const privateRequests = [
+                    'POST /internal/cv-codes',
+                    'POST /internal/cv-codes/{id}/deactivate',
+                    'GET /internal/cv-codes/{id}/events'
+                ];
+                return [{
+                    label: scenarioText('admincodes.send_action'),
+                    path: ['browser', 'caddy', 'admin'],
+                    kind: 'request',
+                    request: requests[variantIndex],
+                    response: '—',
+                    state: common.noChange,
+                    decision: scenarioText('admincodes.action_goes_to_admin'),
+                    description: scenarioText('admincodes.browser_uses_admin_api')
+                }, {
+                    label: scenarioText('admincodes.check_session'),
+                    path: ['admin', 'redis', 'admin'],
+                    kind: 'request',
+                    request: 'Redis DB 1: admin session',
+                    response: 'valid session',
+                    state: common.noChange,
+                    decision: variantIndex === 2
+                        ? scenarioText('admincodes.read_action_guard')
+                        : scenarioText('admincodes.write_action_guard'),
+                    description: scenarioText('admincodes.session_and_csrf')
+                }, {
+                    label: scenarioText('admincodes.check_role'),
+                    path: ['admin', 'postgres', 'admin'],
+                    kind: 'request',
+                    request: 'PostgreSQL: active user + role',
+                    response: 'owner / admin',
+                    state: common.noChange,
+                    decision: scenarioText('admincodes.authorize_user'),
+                    description: scenarioText('admincodes.role_check_description')
+                }, {
+                    label: scenarioText('admincodes.call_content'),
+                    path: ['admin', 'content'],
+                    kind: 'request',
+                    request: privateRequests[variantIndex],
+                    response: '—',
+                    state: common.noChange,
+                    decision: scenarioText('admincodes.private_api_token'),
+                    description: scenarioText('admincodes.content_owns_codes')
+                }, {
+                    label: scenarioText('admincodes.store_or_read'),
+                    path: ['content', 'postgres', 'content'],
+                    kind: 'request',
+                    request: variantIndex === 0 ? 'INSERT cv_codes + cv_code_events'
+                        : variantIndex === 1 ? 'UPDATE cv_codes + revoke grants + event'
+                            : 'SELECT cv_code_events ORDER BY newest',
+                    response: variantIndex === 2 ? 'newest events first' : 'committed',
+                    state: variantIndex === 2 ? common.noChange
+                        : variantIndex === 1 ? scenarioText('admincodes.inactive_code_state')
+                            : scenarioText('admincodes.created_code_state'),
+                    decision: variantIndex === 0 ? scenarioText('admincodes.create_atomically')
+                        : variantIndex === 1 ? scenarioText('admincodes.deactivate_atomically')
+                            : scenarioText('admincodes.read_audit_history'),
+                    description: variantIndex === 0 ? scenarioText('admincodes.create_description')
+                        : variantIndex === 1 ? scenarioText('admincodes.deactivate_description')
+                            : scenarioText('admincodes.history_description')
+                }, {
+                    label: scenarioText('admincodes.return_result'),
+                    path: ['content', 'admin', 'caddy', 'browser'],
+                    kind: 'response',
+                    request: '—',
+                    response: variantIndex === 0 ? '201 {data:{secret:"<shown once>",code:{…}}}'
+                        : variantIndex === 1 ? '200 {data:{code:{active:false}}}'
+                            : '200 {data:{items:[…],total:…}}',
+                    state: common.noChange,
+                    decision: scenarioText('admincodes.json_to_browser'),
+                    description: scenarioText('admincodes.result_description')
+                }];
             }
         },
         route: {
@@ -484,6 +699,8 @@
         verify: scenarioText('views.verify_captcha'),
         cvtoken: scenarioText('views.cv_access_request'),
         download: scenarioText('views.download_cv'),
+        adminlogin: scenarioText('views.admin_login'),
+        admincodes: scenarioText('views.manage_cv_codes'),
         route: scenarioText('views.unknown_url')
     };
     const componentCopy = {
@@ -513,7 +730,9 @@
             title: 'CAPTCHA service',
             description: scenarioText('components.captcha_service_responsibilities')
         },
-        redis: {title: 'Redis', description: scenarioText('components.redis_responsibilities')}
+        redis: {title: 'Redis', description: scenarioText('components.redis_responsibilities')},
+        admin: {title: 'Admin service', description: scenarioText('components.admin_responsibilities')},
+        postgres: {title: 'PostgreSQL', description: scenarioText('components.postgres_responsibilities')}
     };
     const variantMeta = {
         content: [
@@ -539,13 +758,24 @@
             {type: 'main', why: scenarioText('branches.valid_cv_access_issues_token')},
             {type: 'extra', why: scenarioText('branches.wrong_access_code_rejected')},
             {type: 'extra', why: scenarioText('branches.unsolved_captcha_rejected')},
-            {type: 'extra', why: scenarioText('branches.expired_captcha_token_rejected')}
+            {type: 'extra', why: scenarioText('branches.expired_captcha_token_rejected')},
+            {type: 'extra', why: scenarioText('branches.cv_code_limit_rejected')}
         ],
         download: [
             {type: 'main', why: scenarioText('branches.first_download_then_retry')},
             {type: 'extra', why: scenarioText('branches.language_mismatch_keeps_token')},
             {type: 'extra', why: scenarioText('branches.expired_token_rejected')},
             {type: 'extra', why: scenarioText('branches.missing_pdf_keeps_token')}
+        ],
+        adminlogin: [
+            {type: 'main', why: scenarioText('branches.admin_login_success')},
+            {type: 'extra', why: scenarioText('branches.admin_login_invalid')},
+            {type: 'extra', why: scenarioText('branches.admin_login_limited')}
+        ],
+        admincodes: [
+            {type: 'main', why: scenarioText('branches.admin_code_created')},
+            {type: 'main', why: scenarioText('branches.admin_code_deactivated')},
+            {type: 'main', why: scenarioText('branches.admin_history_shown')}
         ],
         route: [
             {type: 'main', why: scenarioText('branches.browser_html_404')},
@@ -555,6 +785,7 @@
     const allEdges = [
         ['browser', 'caddy'],
         ['caddy', 'front'],
+        ['caddy', 'admin'],
         ['front', 'gateway'],
         ['gateway', 'rabbit'],
         ['rabbit', 'content'],
@@ -562,7 +793,11 @@
         ['content', 'cache'],
         ['gateway', 'captcha'],
         ['captcha', 'redis'],
-        ['content', 'redis']
+        ['content', 'redis'],
+        ['content', 'postgres'],
+        ['admin', 'redis'],
+        ['admin', 'postgres'],
+        ['admin', 'content']
     ];
     const map = find('.explorer-map');
     const svg = find('.explorer-map svg');
@@ -571,6 +806,16 @@
     let visible = [];
     let edgeElements = new Map();
     const edgeKey = (source, destination) => [source, destination].sort().join(':');
+    const connectionLabel = root.lang === 'pl' ? 'Połączenia' : 'Connections';
+    findAll('.explorer-node').forEach(button => {
+        const neighbors = allEdges.flatMap(([source, destination]) =>
+            source === button.dataset.id ? [destination] : destination === button.dataset.id ? [source] : []
+        );
+        const links = document.createElement('span');
+        links.className = 'explorer-node-links';
+        links.textContent = `${connectionLabel}: ${neighbors.map(id => componentCopy[id].title).join(', ')}`;
+        button.append(links);
+    });
 
     function geometry(source, destination) {
         const sourceBounds = node(source).getBoundingClientRect();
@@ -605,25 +850,37 @@
         ];
     }
 
+    function gridPosition(position, columns, cvTokenLayout) {
+        if (cvTokenLayout) {
+            const positions = columns === 4
+                ? [[1, 1], [2, 1], [3, 1], [4, 1], [4, 2], [3, 2], [2, 3], [3, 3]]
+                : [[1, 1], [2, 1], [3, 1], [3, 2], [2, 2], [1, 2], [1, 3], [2, 3]];
+            return positions[position];
+        }
+        const row = Math.floor(position / columns);
+        const column = position % columns;
+        return [row % 2 === 0 ? column + 1 : columns - column, row + 1];
+    }
+
     function layout() {
         visible = view === 'all'
-            ? ['browser', 'caddy', 'front', 'gateway', 'rabbit', 'content', 'cache', 'captcha', 'redis']
+            ? ['browser', 'caddy', 'front', 'gateway', 'rabbit', 'content', 'cache', 'captcha', 'redis', 'admin', 'postgres']
             : endpoints[view].nodes;
         const focused = view !== 'all';
         const columns = map.clientWidth <= 560 ? 1 : map.clientWidth <= 850 ? 3 : 4;
+        const cvTokenLayout = focused && view === 'cvtoken' && columns > 1;
         map.classList.toggle('is-focused', focused);
         map.style.gridTemplateColumns = focused ? `repeat(${columns},minmax(0,1fr))` : '';
-        map.style.gridTemplateRows = focused ? `repeat(${Math.ceil(visible.length / columns)},minmax(88px,auto))` : '';
+        map.style.gridTemplateRows = focused ? `repeat(${cvTokenLayout ? 3 : Math.ceil(visible.length / columns)},minmax(88px,auto))` : '';
         findAll('.explorer-node').forEach(el => {
             const position = visible.indexOf(el.dataset.id);
             el.hidden = position < 0;
             el.disabled = focused;
             el.classList.remove('is-hit');
             if (focused && position >= 0) {
-                const row = Math.floor(position / columns);
-                const column = position % columns;
-                el.style.gridColumn = String(row % 2 === 0 ? column + 1 : columns - column);
-                el.style.gridRow = String(row + 1);
+                const grid = gridPosition(position, columns, cvTokenLayout);
+                el.style.gridColumn = String(grid[0]);
+                el.style.gridRow = String(grid[1]);
                 el.style.minHeight = '88px';
             } else {
                 el.style.gridColumn = '';
@@ -634,20 +891,97 @@
         requestAnimationFrame(drawEdges);
     }
 
+    function scenarioEdges(endpoint) {
+        const edges = new Map();
+        endpoint.variants.forEach((_, variantIndex) => {
+            endpoint.build(variantIndex).forEach(step => {
+                step.path.slice(0, -1).forEach((source, position) => {
+                    const destination = step.path[position + 1];
+                    edges.set(edgeKey(source, destination), [source, destination]);
+                });
+            });
+        });
+        return [...edges.values()];
+    }
+
     function drawEdges() {
         svg.setAttribute('viewBox', `0 0 ${map.clientWidth} ${map.clientHeight}`);
         svg.replaceChildren();
         edgeElements = new Map();
-        const edges = view === 'all'
-            ? allEdges
-            : visible.slice(0, -1).map((id, index) => [id, visible[index + 1]]);
+        const edges = view === 'all' ? allEdges : scenarioEdges(endpoints[view]);
         edges.forEach(([source, destination]) => {
             const [start, end] = geometry(source, destination);
             const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            path.setAttribute('d', `M ${start.x} ${start.y} L ${end.x} ${end.y}`);
+            path.setAttribute('d', view === 'all'
+                ? allMapPath(source, destination, start, end)
+                : focusedPath(source, destination, start, end));
             svg.append(path);
-            edgeElements.set(edgeKey(source, destination), path);
+            edgeElements.set(edgeKey(source, destination), {path, source});
         });
+    }
+
+    function allMapPath(source, destination, start, end) {
+        const point = (id, side) => {
+            const bounds = node(id).getBoundingClientRect();
+            const mapBounds = map.getBoundingClientRect();
+            const x = bounds.left - mapBounds.left;
+            const y = bounds.top - mapBounds.top;
+            if (side === 'top') return {x: x + bounds.width / 2, y};
+            if (side === 'bottom') return {x: x + bounds.width / 2, y: y + bounds.height};
+            if (side === 'left') return {x, y: y + bounds.height / 2};
+            return {x: x + bounds.width, y: y + bounds.height / 2};
+        };
+        const route = (...points) => points.map((p, index) =>
+            `${index ? 'L' : 'M'} ${p.x} ${p.y}`
+        ).join(' ');
+        const id = edgeKey(source, destination);
+        if (id === edgeKey('gateway', 'content')) {
+            const a = point('gateway', 'bottom');
+            const b = point('content', 'bottom');
+            a.x += 20;
+            b.x -= 20;
+            const lane = a.y + 18;
+            return route(a, {x: a.x, y: lane}, {x: b.x, y: lane}, b);
+        }
+        if (id === edgeKey('admin', 'content')) {
+            const a = point('admin', 'left');
+            const b = point('content', 'top');
+            return route(a, {x: 12, y: a.y}, {x: 12, y: 12}, {x: b.x, y: 12}, b);
+        }
+        if (id === edgeKey('admin', 'postgres')) {
+            const a = point('admin', 'bottom');
+            const b = point('postgres', 'bottom');
+            const lane = map.clientHeight - 12;
+            return route(a, {x: a.x, y: lane}, {x: b.x, y: lane}, b);
+        }
+        if (id === edgeKey('content', 'postgres')) {
+            const a = point('content', 'right');
+            const b = point('postgres', 'right');
+            const lane = map.clientWidth - 12;
+            return route(a, {x: lane, y: a.y}, {x: lane, y: b.y}, b);
+        }
+        if (id === edgeKey('content', 'redis')) {
+            const a = point('content', 'right');
+            const b = point('redis', 'right');
+            a.y += 18;
+            const lane = map.clientWidth - 24;
+            const turn = point('cache', 'bottom').y + 22;
+            return route(a, {x: lane, y: a.y}, {x: lane, y: turn}, b);
+        }
+        return route(start, end);
+    }
+
+    function focusedPath(source, destination, start, end) {
+        if (map.clientWidth > 560 || Math.abs(visible.indexOf(source) - visible.indexOf(destination)) <= 1) {
+            return `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
+        }
+        const mapBounds = map.getBoundingClientRect();
+        const a = node(source).getBoundingClientRect();
+        const b = node(destination).getBoundingClientRect();
+        const lane = 10;
+        const from = {x: a.left - mapBounds.left, y: a.top + a.height / 2 - mapBounds.top};
+        const to = {x: b.left - mapBounds.left, y: b.top + b.height / 2 - mapBounds.top};
+        return `M ${from.x} ${from.y} L ${lane} ${from.y} L ${lane} ${to.y} L ${to.x} ${to.y}`;
     }
 
     function renderViews() {
@@ -783,7 +1117,7 @@
         find('[data-flow-options]').hidden = all;
         find('[data-map-title]').textContent = all ? ui.all : endpoints[view].title;
         find('[data-map-description]').textContent = all ? ui.mapDescription : endpoints[view].description;
-        find('[data-map-status]').textContent = `${all ? '9' : endpoints[view].nodes.length} / 9 ${ui.components}`;
+        find('[data-map-status]').textContent = `${all ? '11' : endpoints[view].nodes.length} / 11 ${ui.components}`;
         renderMobileControls();
         if (all) return;
         find('[data-flow-title]').textContent = viewNames[view];
@@ -878,15 +1212,18 @@
                     block: 'center'
                 });
             }
-            const [from, to] = geometry(source, destination);
             const edge = edgeElements.get(edgeKey(source, destination));
-            if (edge) {
-                edge.classList.add('is-travel');
-                edge.classList.toggle('is-response', kind === 'response');
+            if (!edge) {
+                resolve(false);
+                return;
             }
+            const {path} = edge;
+            const length = path.getTotalLength();
+            path.classList.add('is-travel');
+            path.classList.toggle('is-response', kind === 'response');
             if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
                 node(destination).classList.add('is-hit');
-                if (edge) edge.classList.remove('is-travel', 'is-response');
+                path.classList.remove('is-travel', 'is-response');
                 resolve(true);
                 return;
             }
@@ -898,6 +1235,7 @@
             function frame(now) {
                 if (run !== generation) {
                     packet.hidden = true;
+                    path.classList.remove('is-travel', 'is-response');
                     resolve(false);
                     return;
                 }
@@ -905,14 +1243,15 @@
                 if (!paused) elapsed += now - last;
                 last = now;
                 const progress = Math.min(1, elapsed / duration);
-                packet.style.left = `${from.x + (to.x - from.x) * progress}px`;
-                packet.style.top = `${from.y + (to.y - from.y) * progress}px`;
+                const position = path.getPointAtLength(length * (edge.source === source ? progress : 1 - progress));
+                packet.style.left = `${position.x}px`;
+                packet.style.top = `${position.y}px`;
                 if (progress < 1) {
                     requestAnimationFrame(frame);
                 } else {
                     packet.hidden = true;
                     node(destination).classList.add('is-hit');
-                    if (edge) edge.classList.remove('is-travel', 'is-response');
+                    path.classList.remove('is-travel', 'is-response');
                     resolve(true);
                 }
             }
@@ -982,7 +1321,7 @@
         stepIndex = 0;
         packet.hidden = true;
         findAll('.explorer-node').forEach(el => el.classList.remove('is-hit'));
-        edgeElements.forEach(el => el.classList.remove('is-travel', 'is-response'));
+        edgeElements.forEach(({path}) => path.classList.remove('is-travel', 'is-response'));
         renderFlow();
     }
 

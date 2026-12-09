@@ -7,11 +7,11 @@ import (
 )
 
 type mockRequestCVTokenTask struct {
-	executeFunc func(ctx context.Context, password, lang, captchaID string) (string, error)
+	executeFunc func(ctx context.Context, code, lang, captchaID string) (string, error)
 }
 
-func (m *mockRequestCVTokenTask) Execute(ctx context.Context, password, lang, captchaID string) (string, error) {
-	return m.executeFunc(ctx, password, lang, captchaID)
+func (m *mockRequestCVTokenTask) Execute(ctx context.Context, code, lang, captchaID string) (string, error) {
+	return m.executeFunc(ctx, code, lang, captchaID)
 }
 
 func TestProcess_GetCVToken(t *testing.T) {

@@ -31,9 +31,12 @@ var (
 	ErrMethodNotAllowed    = &AppError{HTTPStatus: http.StatusMethodNotAllowed, Slug: "error_method_not_allowed"}
 	ErrInvalidInput        = &AppError{HTTPStatus: http.StatusBadRequest, Slug: "error_invalid_input"}
 	ErrUnsupportedLanguage = &AppError{HTTPStatus: http.StatusBadRequest, Slug: "error_unsupported_language"}
-	ErrInvalidPassword     = &AppError{HTTPStatus: http.StatusUnauthorized, Slug: "error_cv_auth"}
+	ErrInvalidCode         = &AppError{HTTPStatus: http.StatusUnauthorized, Slug: "error_cv_auth"}
 	ErrCVNotFound          = &AppError{HTTPStatus: http.StatusNotFound, Slug: "error_cv_not_found"}
 	ErrCVExpired           = &AppError{HTTPStatus: http.StatusGone, Slug: "error_cv_expired"}
+	ErrCVCodeExpired       = &AppError{HTTPStatus: http.StatusGone, Slug: "error_cv_code_expired"}
+	ErrCVCodeInactive      = &AppError{HTTPStatus: http.StatusGone, Slug: "error_cv_code_inactive"}
+	ErrCVCodeLimit         = &AppError{HTTPStatus: http.StatusGone, Slug: "error_cv_code_limit"}
 	ErrContentNotFound     = &AppError{HTTPStatus: http.StatusNotFound, Slug: "error_content_not_found"}
 	ErrRouteNotFound       = &AppError{HTTPStatus: http.StatusNotFound, Slug: "error_route_not_found"}
 
@@ -70,6 +73,9 @@ var FallbackTranslations = map[string]map[string]string{
 		"error_captcha_server":       "Wystąpił błąd serwera CAPTCHA.",
 		"error_captcha_not_solved":   "CAPTCHA nie została rozwiązana.",
 		"error_cv_expired":           "Link do CV wygasł lub jest nieprawidłowy.",
+		"error_cv_code_expired":      "Kod dostępu do CV wygasł.",
+		"error_cv_code_inactive":     "Kod dostępu do CV został wyłączony.",
+		"error_cv_code_limit":        "Limit pobrań dla tego kodu został wyczerpany.",
 		"error_cv_auth":              "Odmowa dostępu. Nieprawidłowy kod dostępu.",
 		"error_cv_not_found":         "Plik CV nie został znaleziony.",
 		"error_pow_failed":           "Błąd autoryzacji wstępnej. Spróbuj ponownie.",
@@ -102,6 +108,9 @@ var FallbackTranslations = map[string]map[string]string{
 		"error_captcha_server":       "A CAPTCHA server error occurred.",
 		"error_captcha_not_solved":   "The CAPTCHA has not been solved.",
 		"error_cv_expired":           "CV link has expired or is invalid.",
+		"error_cv_code_expired":      "The CV access code has expired.",
+		"error_cv_code_inactive":     "The CV access code has been deactivated.",
+		"error_cv_code_limit":        "This CV access code has reached its download limit.",
 		"error_cv_auth":              "Access denied. Invalid access code.",
 		"error_cv_not_found":         "CV file was not found.",
 		"error_pow_failed":           "Pre-authorization error. Please try again.",
@@ -118,9 +127,15 @@ var FallbackTranslations = map[string]map[string]string{
 func FromSlug(slug string) *AppError {
 	switch slug {
 	case "error_cv_auth":
-		return ErrInvalidPassword
+		return ErrInvalidCode
 	case "error_cv_expired":
 		return ErrCVExpired
+	case "error_cv_code_expired":
+		return ErrCVCodeExpired
+	case "error_cv_code_inactive":
+		return ErrCVCodeInactive
+	case "error_cv_code_limit":
+		return ErrCVCodeLimit
 	case "error_cv_not_found":
 		return ErrCVNotFound
 	case "error_route_not_found":

@@ -32,5 +32,8 @@
     {{- end -}}
 </title>
 <link rel="stylesheet" href="{{staticAssetURL "/static/css/portfolio.css"}}">
+{{if eq .Page "how_it_works"}}
+<link rel="stylesheet" href="{{staticAssetURL "/static/css/explorer.css"}}">
+{{end}}
 <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg">
 {{end}}

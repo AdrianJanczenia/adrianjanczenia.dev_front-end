@@ -36,6 +36,12 @@ func TestBundledContentRendersEveryPage(t *testing.T) {
 	}
 	scriptHash := sha256.Sum256(explorerScript)
 	explorerScriptURL := `/static/js/explorer.js?v=` + hex.EncodeToString(scriptHash[:8])
+	explorerStyle, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "css", "explorer.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	styleHash := sha256.Sum256(explorerStyle)
+	explorerStyleURL := `/static/css/explorer.css?v=` + hex.EncodeToString(styleHash[:8])
 	iconSprite, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "img", "technology-icons.svg"))
 	if err != nil {
 		t.Fatal(err)
@@ -128,6 +134,9 @@ func TestBundledContentRendersEveryPage(t *testing.T) {
 					}
 				}
 				if tc.name == "explorer" {
+					if !strings.Contains(w.Body.String(), `href="`+explorerStyleURL+`"`) {
+						t.Fatal("explorer stylesheet is not versioned from its current contents")
+					}
 					if !strings.Contains(w.Body.String(), `src="`+explorerScriptURL+`"`) {
 						t.Fatalf("explorer script is not versioned from its current contents")
 					}

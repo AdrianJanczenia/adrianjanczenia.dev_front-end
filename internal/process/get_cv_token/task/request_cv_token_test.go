@@ -7,11 +7,11 @@ import (
 )
 
 type mockGatewayClient struct {
-	requestCVTokenFunc func(ctx context.Context, password, lang, captchaID string) (string, error)
+	requestCVTokenFunc func(ctx context.Context, code, lang, captchaID string) (string, error)
 }
 
-func (m *mockGatewayClient) RequestCVToken(ctx context.Context, password, lang, captchaID string) (string, error) {
-	return m.requestCVTokenFunc(ctx, password, lang, captchaID)
+func (m *mockGatewayClient) RequestCVToken(ctx context.Context, code, lang, captchaID string) (string, error) {
+	return m.requestCVTokenFunc(ctx, code, lang, captchaID)
 }
 
 func TestRequestCVTokenTask_Execute(t *testing.T) {

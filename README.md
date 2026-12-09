@@ -20,7 +20,7 @@ This Go service renders the portfolio, case studies, request explorer, and priva
 
 Polish is the default content language; `?lang=en` selects English. Unknown page paths render an HTML 404 page using the same visual layout as CV errors. Unknown `/api` paths also render this page when the request prefers `text/html`, as browser navigation does; API requests receive a JSON 404 error slug. This includes misspelled CV download paths. The error page offers a PL/EN switch.
 
-The browser solves PoW, displays the CAPTCHA image, verifies the answer, and then requests a CV token with the chosen language and password. The download request passes through the front end, gateway, and content service. The download handler accepts only `GET`, rejects missing token or language, and sends `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+The browser solves PoW, displays the CAPTCHA image, verifies the answer, and then requests a CV token with the chosen language and access code. The JSON request uses `code`, `lang`, and `captchaId`. The download request passes through the front end, gateway, and content service. The download handler accepts only `GET`, rejects missing token or language, and sends `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 
 The browser solver currently requires four leading zero hexadecimal characters in the SHA-256 hash of `seed + nonce`. Keep this value aligned with the CAPTCHA service's configured difficulty. The form also contains a hidden honeypot field; normal requests leave it empty.
 
@@ -28,11 +28,11 @@ The browser solver currently requires four leading zero hexadecimal characters i
 
 Handlers accept HTTP requests, processes coordinate page or API flows, and small service interfaces call the gateway. The renderer loads layouts and partials from `internal/web/template/`; styles and images are in `internal/web/static/`. Dependencies and routes are assembled in `internal/app` without a global configuration variable.
 
-The templates render schema-v2 localized content and error pages. The request explorer uses labels and descriptions from the content document; its request topology and animations live in `internal/web/static/js/explorer.js`. Images are in `internal/web/static/img/`. The CV modal refreshes an expired CAPTCHA challenge and opens the PDF in the browser through `internal/web/static/js/cv.js`. The responsive navigation and email copy interaction use `internal/web/static/js/site.js`.
+The templates render schema-v2 localized content and error pages. The request explorer uses labels and descriptions from the content document; its topology and animations live in `internal/web/static/js/explorer.js`. Its map includes the separate admin service and PostgreSQL, with flows for sign-in and CV code management. The CV request and download flows show Redis issuance state and PostgreSQL reservations and redemption. Images are in `internal/web/static/img/`. The CV modal refreshes an expired CAPTCHA challenge and opens the PDF in the browser through `internal/web/static/js/cv.js`. The responsive navigation and email copy interaction use `internal/web/static/js/site.js`.
 
 Inter and Fira Code are served from `internal/web/static/fonts/` as local WOFF2 files. Their OFL license notices are stored alongside them. The client accepts downstream errors only when a recognized JSON slug matches its HTTP status; a missing or inconsistent error payload becomes `502 error_bad_gateway`. The `error_message` slug remains accepted with its HTTP status for compatibility with gateway responses.
 
-The module requires Go 1.25 (see `go.mod`). `APP_ENV=production` selects `config/production/config.yml`; otherwise the local file is used. `GATEWAY_URL` can override the gateway address in YAML. Both configurations set a 20-second HTTP server write timeout. The gateway client uses per-operation deadlines for ordinary requests; PDF streaming follows the incoming request context instead of a fixed client-wide body timeout.
+The module requires Go 1.27.3 (see `go.mod`). `APP_ENV=production` selects `config/production/config.yml`; otherwise the local file is used. `GATEWAY_URL` can override the gateway address in YAML. Both configurations set a 20-second HTTP server write timeout. The gateway client uses per-operation deadlines for ordinary requests; PDF streaming follows the incoming request context instead of a fixed client-wide body timeout.
 
 ## Run locally
 
